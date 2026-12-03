@@ -1,5 +1,5 @@
 Manifest-Version: 1.0
-Bnd-LastModified: 1796201843728
+Bnd-LastModified: 1796287154197
 Build-Jdk-Spec: 11
 Bundle-Activator: com.kinnara.kecakplugins.dashboardcsr.Activator
 Bundle-Description: Kecak Userview menu displaying geolocation records o

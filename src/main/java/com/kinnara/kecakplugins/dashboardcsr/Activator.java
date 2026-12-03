@@ -27,6 +27,12 @@ public class Activator implements BundleActivator {
                 new SBRCheckerElement(),
                 null
         ));
+
+        registrationList.add(context.registerService(
+            ExecutiveKPIScorecardMenu.class.getName(),
+            new ExecutiveKPIScorecardMenu(),
+            null
+        ));
     }
 
     @Override
