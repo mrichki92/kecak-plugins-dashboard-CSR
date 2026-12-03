@@ -1,5 +1,5 @@
 Manifest-Version: 1.0
-Bnd-LastModified: 1796289050235
+Bnd-LastModified: 1796299238108
 Build-Jdk-Spec: 11
 Bundle-Activator: com.kinnara.kecakplugins.dashboardcsr.Activator
 Bundle-Description: Kecak Userview menu displaying geolocation records o
@@ -11,14 +11,15 @@ Bundle-SymbolicName: com.kinnara.kecakplugins.dashboardcsr.kecak-plugins
 Bundle-Version: 1.0.1
 Created-By: Apache Maven Bundle Plugin 5.1.9
 DynamicImport-Package: *
-Export-Package: com.kinnara.kecakplugins.dashboardcsr;uses:="javax.servl
- et,javax.servlet.http,org.joget.apps.form.model,org.joget.apps.userview
- .model,org.joget.plugin.base,org.osgi.framework";version="1.0.1"
+Export-Package: com.kinnara.kecakplugins.dashboardcsr;version="1.0.1";us
+ es:="javax.servlet,javax.servlet.http,org.joget.apps.form.model,org.jog
+ et.apps.userview.model,org.joget.plugin.base,org.osgi.framework"
 Import-Package: org.joget.apps.app.model,org.joget.apps.app.service,org.
- joget.apps.form.model,org.joget.apps.form.service,org.joget.apps.uservi
- ew.model,org.joget.commons.util,org.joget.plugin.base,org.joget.workflo
- w.util,org.json,org.springframework.context,org.springframework.jdbc.co
- re,org.springframework.dao,javax.servlet;version="[0,5)",javax.servlet.
- http;version="[0,5)",javax.sql,org.osgi.framework;version="1.3.0"
+ joget.apps.datalist.model,org.joget.apps.datalist.service,org.joget.app
+ s.form.model,org.joget.apps.form.service,org.joget.apps.userview.model,
+ org.joget.commons.util,org.joget.plugin.base,org.joget.workflow.util,or
+ g.json,org.springframework.context,org.springframework.jdbc.core,org.sp
+ ringframework.dao,javax.servlet;version="[0,5)",javax.servlet.http;vers
+ ion="[0,5)",javax.sql,org.osgi.framework;version="1.3.0"
 Require-Capability: osgi.ee;filter:="(&(osgi.ee=JavaSE)(version=11))"
 Tool: Bnd-6.3.1.202206071316

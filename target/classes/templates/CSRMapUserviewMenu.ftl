@@ -100,6 +100,68 @@
     .csr-dashboard-map-points {
         display: none !important;
     }
+    .csr-audit-datalist {
+        margin-top: 20px !important;
+    }
+    .csr-audit-datalist,
+    .csr-audit-datalist * {
+        box-sizing: border-box !important;
+    }
+    .csr-audit-datalist-table-wrap {
+        overflow-x: auto !important;
+    }
+    .csr-audit-datalist-status {
+        color: inherit !important;
+        font-size: 13px !important;
+        margin: 0 0 10px 0 !important;
+    }
+    .csr-audit-datalist nav {
+        display: flex !important;
+        justify-content: flex-end !important;
+        margin-top: 14px !important;
+    }
+    .csr-audit-datalist-pagination {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        justify-content: flex-end !important;
+        gap: 6px !important;
+        list-style: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    .csr-audit-datalist-pagination li {
+        list-style: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    .csr-audit-datalist-page-button {
+        min-width: 36px !important;
+        padding: 7px 11px !important;
+        border: 1px solid rgba(127, 127, 127, 0.35) !important;
+        border-radius: 6px !important;
+        background: transparent !important;
+        color: inherit !important;
+        font: inherit !important;
+        font-size: 13px !important;
+        line-height: 1.3 !important;
+        cursor: pointer !important;
+    }
+    .csr-audit-datalist-page-button:hover:not(:disabled) {
+        background: rgba(127, 127, 127, 0.09) !important;
+    }
+    .csr-audit-datalist-page-button.is-active {
+        border-color: currentColor !important;
+        font-weight: 700 !important;
+        text-decoration: underline !important;
+    }
+    .csr-audit-datalist-page-button:focus-visible {
+        outline: 2px solid currentColor !important;
+        outline-offset: 2px !important;
+    }
+    .csr-audit-datalist-page-button:disabled {
+        cursor: not-allowed !important;
+        opacity: 0.5 !important;
+    }
 </style>
 
 <!-- BAGIAN ATAS: 4 KARTU EXECUTIVE KPI SCORECARD -->
@@ -167,6 +229,37 @@
             <div id="dash_sbr_banner" style="display: none; padding: 12px; border-radius: 6px; font-size: 13px; line-height: 1.5; margin-top: 4px; word-break: break-word;"></div>
         </div>
     </div>
+</div>
+
+<div class="csr-card csr-audit-datalist">
+    <h3 class="csr-card-title">Audit Trail</h3>
+    <#if !auditDatalistId?has_content>
+        <p class="csr-audit-datalist-status">Pilih datalist pada pengaturan Dashboard CSR untuk menampilkan tabel.</p>
+    <#elseif auditDatalistError??>
+        <div class="alert alert-warning">${auditDatalistError?html}</div>
+    <#else>
+        <section class="csr-audit-datalist-content"
+                 data-datalist-id="${auditDatalistId?html}"
+                 data-app-id="${(appId!'')?html}"
+                 data-app-version="${(appVersion!'1')?html}">
+            <p class="csr-audit-datalist-status" aria-live="polite">Memuat data...</p>
+            <div class="csr-audit-datalist-table-wrap">
+                <table class="table table-striped table-bordered table-hover csr-audit-datalist-table">
+                    <thead>
+                        <tr>
+                            <#list auditDatalistColumns as column>
+                                <th data-column="${column.name?html}">${column.label?html}</th>
+                            </#list>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <nav aria-label="Pagination audit trail">
+                <ul class="pagination csr-audit-datalist-pagination"></ul>
+            </nav>
+        </section>
+    </#if>
 </div>
 
 <#if !errorMessage??>
@@ -411,5 +504,121 @@
             banner.style.border = "1px solid #22c55e";
         }
     }
+})();
+</script>
+
+<script>
+(function() {
+    const root = document.querySelector(".csr-audit-datalist-content");
+    if (!root) return;
+
+    const pageSize = 10;
+    const status = root.querySelector(".csr-audit-datalist-status");
+    const body = root.querySelector("tbody");
+    const columns = Array.from(root.querySelectorAll("thead th")).map(function(header) {
+        return header.dataset.column;
+    });
+    const pagination = root.querySelector(".csr-audit-datalist-pagination");
+    let page = 0;
+    let loading = false;
+
+    function renderRows(rows) {
+        body.textContent = "";
+        rows.forEach(function(row) {
+            const tr = document.createElement("tr");
+            columns.forEach(function(column) {
+                const td = document.createElement("td");
+                const value = row[column];
+                td.textContent = value === null || value === undefined ? "" : String(value);
+                tr.appendChild(td);
+            });
+            body.appendChild(tr);
+        });
+    }
+
+    async function loadRows() {
+        if (loading) return;
+        loading = true;
+        pagination.textContent = "";
+        status.textContent = "Memuat data...";
+        try {
+            const url = "${request.contextPath}/web/json/data/app/"
+                + encodeURIComponent(root.dataset.appId) + "/"
+                + encodeURIComponent(root.dataset.appVersion) + "/datalist/"
+                + encodeURIComponent(root.dataset.datalistId)
+                + "?start=" + (page * pageSize) + "&rows=" + (pageSize + 1);
+            const response = await fetch(url, {
+                method: "GET",
+                credentials: "same-origin",
+                headers: { "Accept": "application/json" }
+            });
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            const result = await response.json();
+            if (!result || !Array.isArray(result.data)) {
+                throw new Error("Format data datalist tidak valid.");
+            }
+            const rows = result.data.slice(0, pageSize);
+            const total = Number(result.total);
+            const hasTotal = Number.isFinite(total) && total >= 0;
+            const hasNext = hasTotal
+                ? (page + 1) * pageSize < total
+                : result.data.length > pageSize;
+            const pageCount = hasTotal
+                ? Math.ceil(total / pageSize)
+                : page + 1 + (hasNext ? 1 : 0);
+
+            renderRows(rows);
+            status.textContent = rows.length
+                ? "Menampilkan " + (page * pageSize + 1) + "-" + (page * pageSize + rows.length)
+                    + (hasTotal ? " dari " + total : "") + " baris."
+                : "Tidak ada data pada halaman ini.";
+            renderPagination(pageCount, hasNext);
+        } catch (error) {
+            body.textContent = "";
+            status.textContent = "Gagal memuat datalist: " + error.message;
+        } finally {
+            loading = false;
+        }
+    }
+
+    function renderPagination(pageCount, hasNext) {
+        pagination.textContent = "";
+        const firstPage = Math.max(0, page - 2);
+        const lastPage = Math.min(pageCount - 1, page + 2);
+        addPageControl("‹", page - 1, page === 0, false, "Sebelumnya");
+        for (let pageNumber = firstPage; pageNumber <= lastPage; pageNumber++) {
+            addPageControl(String(pageNumber + 1), pageNumber, false, pageNumber === page);
+        }
+        addPageControl("›", page + 1, !hasNext, false, "Berikutnya");
+    }
+
+    function addPageControl(label, targetPage, disabled, active, ariaLabel) {
+        const item = document.createElement("li");
+        if (disabled) item.classList.add("disabled");
+        if (active) item.classList.add("active");
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "csr-audit-datalist-page-button";
+        button.textContent = label;
+        button.disabled = disabled;
+        button.setAttribute("aria-label", ariaLabel || "Halaman " + label);
+        if (ariaLabel) button.title = ariaLabel;
+        if (active) {
+            button.classList.add("is-active");
+            button.setAttribute("aria-current", "page");
+        }
+        button.addEventListener("click", function() {
+            if (!disabled && !active && targetPage >= 0) {
+                page = targetPage;
+                loadRows();
+            }
+        });
+
+        item.appendChild(button);
+        pagination.appendChild(item);
+    }
+
+    loadRows();
 })();
 </script>

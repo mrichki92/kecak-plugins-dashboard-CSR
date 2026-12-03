@@ -1,4 +1,4 @@
-com/kinnara/kecakplugins/dashboardcsr/Activator.class
-com/kinnara/kecakplugins/dashboardcsr/CSRMapUserviewMenu.class
-com/kinnara/kecakplugins/dashboardcsr/SBRCheckerElement.class
-com/kinnara/kecakplugins/dashboardcsr/ExecutiveKPIScorecardMenu.class
+com\kinnara\kecakplugins\dashboardcsr\SBRCheckerElement.class
+com\kinnara\kecakplugins\dashboardcsr\ExecutiveKPIScorecardMenu.class
+com\kinnara\kecakplugins\dashboardcsr\Activator.class
+com\kinnara\kecakplugins\dashboardcsr\CSRMapUserviewMenu.class

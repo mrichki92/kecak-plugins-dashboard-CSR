@@ -36,6 +36,13 @@
         "required": "true",
         "options_ajax": "[CONTEXT_PATH]/web/json/app[APP_PATH]/plugin/%s/service?action=getGeolocationFields",
         "options_ajax_on_change": "formId"
+      },
+      {
+        "name": "auditDatalistId",
+        "label": "@@dashboardCsr.auditDatalist@@",
+        "description": "@@dashboardCsr.auditDatalist.description@@",
+        "type": "selectbox",
+        "options_ajax": "[CONTEXT_PATH]/web/json/app[APP_PATH]/plugin/%1$s/service?action=getDatalistOptions"
       }
     ]
   }

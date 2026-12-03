@@ -1,8 +1,12 @@
 package com.kinnara.kecakplugins.dashboardcsr;
 
 import org.joget.apps.app.model.AppDefinition;
+import org.joget.apps.app.model.DatalistDefinition;
 import org.joget.apps.app.model.FormDefinition;
 import org.joget.apps.app.service.AppUtil;
+import org.joget.apps.datalist.model.DataList;
+import org.joget.apps.datalist.model.DataListColumn;
+import org.joget.apps.datalist.service.DataListService;
 import org.joget.apps.form.model.Element;
 import org.joget.apps.form.model.Form;
 import org.joget.apps.form.service.FormService;
@@ -53,10 +57,26 @@ public class CSRMapUserviewMenu extends UserviewMenu implements PluginWebSupport
         dataModel.put("assetVersion", getVersion());
         AppDefinition appDefinition = AppUtil.getCurrentAppDefinition();
         dataModel.put("appId", appDefinition != null ? appDefinition.getAppId() : "");
+        dataModel.put("appVersion", appDefinition != null && appDefinition.getVersion() != null
+                ? appDefinition.getVersion().toString() : "1");
         // ==================================================================================
 
         String formId = getPropertyString("formId");
         String fieldId = getPropertyString("geolocationField");
+        String datalistId = getPropertyString("auditDatalistId");
+        dataModel.put("auditDatalistId", datalistId == null ? "" : datalistId);
+        dataModel.put("auditDatalistColumns", new ArrayList<Map<String, String>>());
+        if (datalistId != null && !datalistId.trim().isEmpty()) {
+            try {
+                dataModel.put("auditDatalistColumns",
+                        getVisibleDatalistColumns(appDefinition, datalistId.trim()));
+            } catch (IllegalArgumentException e) {
+                dataModel.put("auditDatalistError", e.getMessage());
+            } catch (RuntimeException e) {
+                LogUtil.error(getClassName(), e, "Unable to load the selected datalist configuration.");
+                dataModel.put("auditDatalistError", "Unable to load the selected datalist configuration.");
+            }
+        }
         try {
             if (formId == null || formId.trim().isEmpty()
                     || fieldId == null || fieldId.trim().isEmpty()) {
@@ -203,6 +223,15 @@ public class CSRMapUserviewMenu extends UserviewMenu implements PluginWebSupport
     public void webService(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         String action = request.getParameter("action");
+        if ("getDatalistOptions".equals(action)) {
+            try {
+                writeDatalistOptions(response);
+            } catch (JSONException e) {
+                LogUtil.error(getClassName(), e, "Unable to return datalist options.");
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            }
+            return;
+        }
         if (!"getGeolocationFields".equals(action)) {
             response.sendError(HttpServletResponse.SC_NO_CONTENT);
             return;
@@ -227,6 +256,67 @@ public class CSRMapUserviewMenu extends UserviewMenu implements PluginWebSupport
             LogUtil.error(getClassName(), e, "Unable to return Geolocation field options.");
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
+    }
+
+    private void writeDatalistOptions(HttpServletResponse response) throws IOException, JSONException {
+        AppDefinition appDefinition = AppUtil.getCurrentAppDefinition();
+        JSONArray options = new JSONArray();
+        options.put(option("", ""));
+        if (appDefinition != null && appDefinition.getDatalistDefinitionList() != null) {
+            for (DatalistDefinition definition : appDefinition.getDatalistDefinitionList()) {
+                if (definition == null || definition.getId() == null) {
+                    continue;
+                }
+                String name = definition.getName();
+                String label = name == null || name.trim().isEmpty()
+                        ? definition.getId()
+                        : name + " (" + definition.getId() + ")";
+                options.put(option(definition.getId(), label));
+            }
+        }
+        response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
+        options.write(response.getWriter());
+    }
+
+    private List<Map<String, String>> getVisibleDatalistColumns(
+            AppDefinition appDefinition, String datalistId) {
+        if (appDefinition == null || appDefinition.getDatalistDefinitionList() == null) {
+            throw new IllegalArgumentException("The selected datalist is not available in the current app.");
+        }
+        DatalistDefinition definition = null;
+        for (DatalistDefinition candidate : appDefinition.getDatalistDefinitionList()) {
+            if (candidate != null && datalistId.equals(candidate.getId())) {
+                definition = candidate;
+                break;
+            }
+        }
+        if (definition == null || definition.getJson() == null || definition.getJson().trim().isEmpty()) {
+            throw new IllegalArgumentException("The selected datalist has no saved definition.");
+        }
+
+        DataListService dataListService =
+                (DataListService) AppUtil.getApplicationContext().getBean("dataListService");
+        DataList dataList = dataListService.fromJson(definition.getJson());
+        if (dataList == null || dataList.getColumns() == null) {
+            throw new IllegalArgumentException("The selected datalist has no configured columns.");
+        }
+
+        List<Map<String, String>> columns = new ArrayList<>();
+        for (DataListColumn column : dataList.getColumns()) {
+            if (column == null || column.isHidden() || !column.isPermitted()
+                    || column.getName() == null || column.getName().trim().isEmpty()) {
+                continue;
+            }
+            Map<String, String> item = new HashMap<>();
+            item.put("name", column.getName());
+            item.put("label", column.getLabel() == null ? column.getName() : column.getLabel());
+            columns.add(item);
+        }
+        if (columns.isEmpty()) {
+            throw new IllegalArgumentException("The selected datalist has no visible columns.");
+        }
+        return columns;
     }
 
     private void addGeolocationFieldOptions(Element element, JSONArray options) throws JSONException {
@@ -261,7 +351,7 @@ public class CSRMapUserviewMenu extends UserviewMenu implements PluginWebSupport
 
     @Override
     public String getVersion() {
-        return "1.0.0";
+        return "1.0.1";
     }
 
     @Override
