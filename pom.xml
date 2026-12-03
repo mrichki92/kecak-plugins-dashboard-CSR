@@ -5,7 +5,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.kinnara.kecakplugins.dashboardcsr</groupId>
     <artifactId>kecak-plugins-dashboard-csr</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <packaging>bundle</packaging>
     <name>Dashboard CSR</name>
     <description>Kecak Userview menu displaying geolocation records on a map.</description>

@@ -1,5 +1,5 @@
 Manifest-Version: 1.0
-Bnd-LastModified: 1796287154197
+Bnd-LastModified: 1796289050235
 Build-Jdk-Spec: 11
 Bundle-Activator: com.kinnara.kecakplugins.dashboardcsr.Activator
 Bundle-Description: Kecak Userview menu displaying geolocation records o
@@ -8,12 +8,12 @@ Bundle-ManifestVersion: 2
 Bundle-Name: Dashboard CSR
 Bundle-SymbolicName: com.kinnara.kecakplugins.dashboardcsr.kecak-plugins
  -dashboard-csr
-Bundle-Version: 1.0.0
+Bundle-Version: 1.0.1
 Created-By: Apache Maven Bundle Plugin 5.1.9
 DynamicImport-Package: *
 Export-Package: com.kinnara.kecakplugins.dashboardcsr;uses:="javax.servl
  et,javax.servlet.http,org.joget.apps.form.model,org.joget.apps.userview
- .model,org.joget.plugin.base,org.osgi.framework";version="1.0.0"
+ .model,org.joget.plugin.base,org.osgi.framework";version="1.0.1"
 Import-Package: org.joget.apps.app.model,org.joget.apps.app.service,org.
  joget.apps.form.model,org.joget.apps.form.service,org.joget.apps.uservi
  ew.model,org.joget.commons.util,org.joget.plugin.base,org.joget.workflo

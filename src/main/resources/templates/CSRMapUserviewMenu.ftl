@@ -286,50 +286,108 @@
     const btn = document.getElementById("dash_btn_cek_sbr");
     const input = document.getElementById("dash_nik_input");
     const banner = document.getElementById("dash_sbr_banner");
-    const apiUrl = "${request.contextPath}/web/json/data/app/${appId!}/1/datalist/dl_mst_sbr";
+
+    function getSbrApiUrls() {
+        const pathname = window.location.pathname;
+        const prefixMatch = pathname.match(/^(.*?)\/web\//);
+        const prefix = prefixMatch ? prefixMatch[1] : "${request.contextPath}";
+        const appMatch = pathname.match(/\/web\/(?:userview|console\/app)\/([^\/]+)/);
+        const appId = appMatch ? appMatch[1] : "${appId!}";
+        return [
+            prefix + "/web/json/data/list/" + appId + "/dl_mst_sbr?rows=1000",
+            prefix + "/web/json/data/app/" + appId + "/1/datalist/dl_mst_sbr?rows=1000"
+        ];
+    }
+
+    function stripHtml(val) {
+        if (val === null || val === undefined) return "";
+        return String(val).replace(/<[^>]*>/g, "").trim();
+    }
 
     btn.addEventListener("click", async function() {
-        const nik_nib = input.value.trim();
-        if (!nik_nib) {
-            showBanner("red", "⚠️ Harap masukkan nomor NIK / NIB terlebih dahulu.");
+        const nik = input.value.trim();
+        if (!nik) {
+            showBanner("yellow", "⚠️ <strong>Perhatian:</strong> Silakan masukkan NIK / NIB pemohon terlebih dahulu sebelum melakukan pengecekan SBR.");
             return;
         }
 
         btn.disabled = true;
-        btn.innerText = "Memeriksa...";
+        btn.innerText = "⏳ Mengecek SBR...";
 
         try {
-            const response = await fetch(apiUrl + "?nik_nib=" + encodeURIComponent(nik_nib), {
-                method: "GET",
-                credentials: "same-origin",
-                headers: { "Accept": "application/json" }
+            let rows = null;
+            let lastErr = "";
+            for (const url of getSbrApiUrls()) {
+                const response = await fetch(url, { credentials: "same-origin" });
+                if (response.ok) {
+                    const json = await response.json();
+                    if (json && Array.isArray(json.data)) {
+                        rows = json.data;
+                        break;
+                    }
+                } else {
+                    lastErr = "HTTP " + response.status + " pada " + url;
+                }
+            }
+
+            if (!rows) {
+                throw new Error(lastErr || "Gagal mengambil data dl_mst_sbr");
+            }
+
+            const row = rows.find(function(item) {
+                return stripHtml(item.nik_nib) === nik;
             });
 
-            if (!response.ok) {
-                throw new Error("HTTP " + response.status + " (" + response.statusText + ")");
+            if (!row) {
+                showBanner("yellow", "⚠️ <strong>Data Tidak Ditemukan:</strong> NIK/NIB <code>" + nik + "</code> belum terdaftar di Master SBR.");
+                return;
             }
 
-            const result = await response.json();
-            const rows = result.data || [];
-            const matched = rows.find(row => String(row.nik_nib || "").trim() === nik_nib);
+            const nama = stripHtml(row.nama_penerima);
+            const blacklist = stripHtml(row.status_blacklist) || "Aktif";
+            const rawBantuan = (row.jumlah_bantuan_diterima !== undefined && stripHtml(row.jumlah_bantuan_diterima) !== "")
+                ? stripHtml(row.jumlah_bantuan_diterima)
+                : (stripHtml(row.riwayat_bantuan) || "0");
 
-            if (matched) {
-                const status_blacklist = String(matched.status_blacklist || "").toLowerCase();
-                const years_receive = String(matched.years_receive || "");
-                const nama_penerima = matched.nama_penerima ? " (" + matched.nama_penerima + ")" : "";
+            const jmlBantuan = Number(rawBantuan);
+            let isPernahTerima = false;
+            let riwayatLabel = "Belum Pernah";
 
-                if (status_blacklist.includes("blacklist") || status_blacklist === "ya" || status_blacklist === "yes" || status_blacklist === "true" || status_blacklist === "1") {
-                    showBanner("red", "🚫 <strong>BLACKLIST:</strong> NIK/NIB <b>" + nik_nib + "</b>" + nama_penerima + " masuk dalam daftar Blacklist SBR.");
-                } else if (years_receive.includes("2026")) {
-                    showBanner("red", "⚠️ <strong>PERNAH MENERIMA (2026):</strong> NIK/NIB <b>" + nik_nib + "</b>" + nama_penerima + " sudah tercatat menerima bantuan di tahun 2026.");
+            if (!isNaN(jmlBantuan)) {
+                if (jmlBantuan > 0) {
+                    isPernahTerima = true;
+                    riwayatLabel = "Pernah Menerima (" + jmlBantuan + "x)";
                 } else {
-                    showBanner("green", "✅ <strong>BERSIH:</strong> NIK/NIB <b>" + nik_nib + "</b>" + nama_penerima + " lolos pengecekan SBR.");
+                    riwayatLabel = "Belum Pernah";
                 }
             } else {
-                showBanner("green", "✅ <strong>BERSIH:</strong> NIK/NIB <b>" + nik_nib + "</b> tidak terdaftar di Blacklist maupun penerima 2026.");
+                const teksLama = String(rawBantuan).trim();
+                isPernahTerima = teksLama.toLowerCase().indexOf("pernah menerima") !== -1;
+                riwayatLabel = teksLama || "Belum Pernah";
+            }
+
+            const isBlacklist = blacklist.toLowerCase() === "blacklist";
+
+            if (isBlacklist || isPernahTerima) {
+                const alasan = [];
+                if (isBlacklist) alasan.push("Status SBR: <strong>BLACKLIST</strong>");
+                if (isPernahTerima) alasan.push("Riwayat Bantuan: <strong>" + riwayatLabel + "</strong>");
+
+                showBanner(
+                    "red",
+                    "⛔ <strong>PERINGATAN GUGUR / DUPLIKASI SBR!</strong><br>" +
+                    "Pemohon <strong>" + nama + "</strong> (" + nik + ") terdeteksi bermasalah:<br>• " +
+                    alasan.join("<br>• ")
+                );
+            } else {
+                showBanner(
+                    "green",
+                    "✅ <strong>LOLOS VERIFIKASI SBR (BERSIH)</strong><br>" +
+                    "Pemohon <strong>" + nama + "</strong> (" + nik + ") berstatus <strong>" + blacklist + "</strong> dengan riwayat bantuan: <strong>" + riwayatLabel + "</strong>."
+                );
             }
         } catch (err) {
-            showBanner("red", "❌ Error koneksi API: " + err.message);
+            showBanner("red", "❌ <strong>Gagal memanggil API SBR:</strong> " + err.message);
         } finally {
             btn.disabled = false;
             btn.innerText = "🔍 Cek SBR";
@@ -342,11 +400,15 @@
         if (type === "red") {
             banner.style.backgroundColor = "#fee2e2";
             banner.style.color = "#991b1b";
-            banner.style.border = "1px solid #f87171";
+            banner.style.border = "1px solid #ef4444";
+        } else if (type === "yellow") {
+            banner.style.backgroundColor = "#fef3c7";
+            banner.style.color = "#92400e";
+            banner.style.border = "1px solid #f59e0b";
         } else {
             banner.style.backgroundColor = "#dcfce7";
             banner.style.color = "#166534";
-            banner.style.border = "1px solid #4ade80";
+            banner.style.border = "1px solid #22c55e";
         }
     }
 })();

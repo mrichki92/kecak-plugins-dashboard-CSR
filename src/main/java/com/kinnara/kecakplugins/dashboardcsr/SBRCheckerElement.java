@@ -3,6 +3,7 @@ package com.kinnara.kecakplugins.dashboardcsr;
 import org.joget.apps.app.model.AppDefinition;
 import org.joget.apps.app.service.AppUtil;
 import org.joget.apps.form.model.Element;
+import org.joget.apps.form.model.Form;
 import org.joget.apps.form.model.FormBuilderPaletteElement;
 import org.joget.apps.form.model.FormData;
 import org.joget.apps.form.service.FormUtil;
@@ -87,6 +88,7 @@ public class SBRCheckerElement extends Element implements FormBuilderPaletteElem
         dataModel.put("nikFieldId", nikFieldId);
         dataModel.put("datalistId", datalistId);
         dataModel.put("appId", appDef != null ? appDef.getAppId() : "");
+        dataModel.put("appVersion", appDef != null && appDef.getVersion() != null ? appDef.getVersion().toString() : "1");
         dataModel.put("contextPath", AppUtil.getRequestContextPath());
 
         PluginManager pluginManager = (PluginManager) AppUtil.getApplicationContext().getBean("pluginManager");
@@ -101,7 +103,18 @@ public class SBRCheckerElement extends Element implements FormBuilderPaletteElem
             nikFieldId = "nik_pemohon";
         }
 
-        String nikValue = formData.getRequestParameter(nikFieldId);
+        // Ambil nilai NIK dengan aman (mendukung parameter dengan maupun tanpa prefix form)
+        String nikValue = null;
+        Form rootForm = FormUtil.findRootForm(this);
+        if (rootForm != null) {
+            Element nikElement = FormUtil.findElement(nikFieldId, rootForm, formData);
+            if (nikElement != null) {
+                nikValue = FormUtil.getElementPropertyValue(nikElement, formData);
+            }
+        }
+        if (nikValue == null || nikValue.trim().isEmpty()) {
+            nikValue = formData.getRequestParameter(nikFieldId);
+        }
         if (nikValue == null || nikValue.trim().isEmpty()) {
             return true;
         }
@@ -113,9 +126,9 @@ public class SBRCheckerElement extends Element implements FormBuilderPaletteElem
             DataSource dataSource = (DataSource) context.getBean("setupDataSource");
             JdbcTemplate jdbc = new JdbcTemplate(dataSource);
 
-            // 1. Cek ke Master SBR (app_fd_mst_sbr) sesuai logika status_blacklist & jumlah_bantuan_diterima / riwayat_bantuan
+            // 1. Cek ke Master SBR (app_fd_mst_sbr)
             List<Map<String, Object>> sbrRows = jdbc.queryForList(
-                    "SELECT * FROM app_fd_mst_sbr WHERE c_nik_nib = ?",
+                    "SELECT * FROM app_fd_mst_sbr WHERE TRIM(c_nik_nib) = ?",
                     nikValue
             );
 
@@ -131,13 +144,14 @@ public class SBRCheckerElement extends Element implements FormBuilderPaletteElem
                 boolean isPernahTerima = false;
                 String riwayatLabel = "Belum Pernah";
 
-                try {
-                    double jmlBantuan = Double.parseDouble(rawBantuan.trim());
+                String digitsOnly = rawBantuan.replaceAll("[^0-9.]", "");
+                if (!digitsOnly.isEmpty()) {
+                    double jmlBantuan = Double.parseDouble(digitsOnly);
                     if (jmlBantuan > 0) {
                         isPernahTerima = true;
                         riwayatLabel = "Pernah Menerima (" + (int) jmlBantuan + "x)";
                     }
-                } catch (NumberFormatException nfe) {
+                } else {
                     String teksLama = rawBantuan.trim();
                     isPernahTerima = teksLama.toLowerCase().contains("pernah menerima");
                     riwayatLabel = teksLama.isEmpty() ? "Belum Pernah" : teksLama;
@@ -145,9 +159,7 @@ public class SBRCheckerElement extends Element implements FormBuilderPaletteElem
 
                 if (isBlacklist || isPernahTerima) {
                     StringBuilder alasan = new StringBuilder();
-                    if (isBlacklist) {
-                        alasan.append("Status SBR: BLACKLIST");
-                    }
+                    if (isBlacklist) alasan.append("Status SBR: BLACKLIST");
                     if (isPernahTerima) {
                         if (alasan.length() > 0) alasan.append(" | ");
                         alasan.append("Riwayat Bantuan: ").append(riwayatLabel);
@@ -162,18 +174,18 @@ public class SBRCheckerElement extends Element implements FormBuilderPaletteElem
             Integer existingCount;
             if (currentRecordId != null && !currentRecordId.isEmpty()) {
                 existingCount = jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM app_fd_frm_proposal_intake WHERE c_nik_pemohon = ? AND id <> ?",
+                        "SELECT COUNT(*) FROM app_fd_frm_proposal_intake WHERE TRIM(c_nik_pemohon) = ? AND id <> ?",
                         Integer.class, nikValue, currentRecordId
                 );
             } else {
                 existingCount = jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM app_fd_frm_proposal_intake WHERE c_nik_pemohon = ?",
+                        "SELECT COUNT(*) FROM app_fd_frm_proposal_intake WHERE TRIM(c_nik_pemohon) = ?",
                         Integer.class, nikValue
                 );
             }
 
             if (existingCount != null && existingCount > 0) {
-                formData.addFormError(id, "DUPLIKASI PENGAJUAN! NIK/NIB " + nikValue + " sudah pernah diajukan sebelumnya di sistem.");
+                formData.addFormError(id, "DUPLIKASI PENGAJUAN! NIK/NIB " + nikValue + " sudah tercatat (" + existingCount + "x) di sistem.");
                 return false;
             }
 

@@ -30,7 +30,7 @@
 
     // 0. Sejajarkan tombol otomatis dengan posisi vertikal dropdown nik_pemohon
     function sejajarkanTombolSbr() {
-      var $nikField = $('[name="' + nikFieldId + '"]');
+      var $nikField = $('[name="' + nikFieldId + '"], [name$="_' + nikFieldId + '"]').first();
       if ($nikField.length && $wrapBtn.length && $(window).width() > 768) {
         $wrapBtn.css('margin-top', '0px');
         var selisihTop = $nikField.offset().top - $wrapBtn.offset().top;
@@ -44,27 +44,28 @@
     sejajarkanTombolSbr();
     $(window).on('resize', sejajarkanTombolSbr);
 
-    // Helper untuk mendeteksi Base Path dan App ID secara akurat
-    function getSbrApiUrl() {
-      var configuredAppId = "${appId!}";
-      var contextPath = "${contextPath!}";
+    function getSbrApiUrl(targetDatalist) {
       var pathname = window.location.pathname;
       var prefixMatch = pathname.match(/^(.*?)\/web\//);
-      var prefix = prefixMatch ? prefixMatch[1] : contextPath;
+      var prefix = prefixMatch ? prefixMatch[1] : "${contextPath!}";
 
       var appMatch = pathname.match(/\/web\/(?:userview|console\/app)\/([^\/]+)/);
-      var appId = appMatch ? appMatch[1] : configuredAppId;
+      var appId = appMatch ? appMatch[1] : "${appId!}";
 
-      return prefix + '/web/json/data/list/' + appId + '/' + datalistId + '?rows=1000';
+      return prefix + '/web/json/data/list/' + appId + '/' + (targetDatalist || datalistId) + '?rows=1000';
     }
 
-    // Status validasi untuk mencegah submit jika terdeteksi Gugur SBR / Duplikasi
-    var isSbrBlocked = false;
-    var lastBlockMessage = '';
+    // Helper membersihkan HTML tag jika formatter datalist membungkus nilai dengan <span>/<div>
+    function stripHtml(val) {
+      if (val === null || val === undefined) return '';
+      return String(val).replace(/<[^>]*>/g, '').trim();
+    }
 
-    // 1. Panggil JSON API dl_mst_sbr via fetch() saat tombol "Cek SBR Instan" diklik
+    var isSbrBlocked = false;
+
     async function cekSbrInstan() {
-      var nik = $('[name="' + nikFieldId + '"]').val();
+      var $nikField = $('[name="' + nikFieldId + '"], [name$="_' + nikFieldId + '"]').first();
+      var nik = String($nikField.val() || '').trim();
 
       if (!nik) {
         isSbrBlocked = false;
@@ -75,21 +76,33 @@
         return;
       }
 
-      var apiUrl = getSbrApiUrl();
       $btn.prop('disabled', true).text('⏳ Mengecek SBR...');
 
       try {
-        var response = await fetch(apiUrl, { credentials: 'same-origin' });
-        if (!response.ok) throw new Error('HTTP ' + response.status + ' pada URL: ' + apiUrl);
-        var json = await response.json();
-        var rows = (json && json.data) ? json.data : [];
+        // Ambil data dari dl_mst_sbr DAN dl_proposal_masuk secara paralel
+        var [resSbr, resProposal] = await Promise.all([
+          fetch(getSbrApiUrl(datalistId), { credentials: 'same-origin' }),
+          fetch(getSbrApiUrl('dl_proposal_masuk'), { credentials: 'same-origin' }).catch(function() { return null; })
+        ]);
 
-        // Cari data di dl_mst_sbr yang cocok dengan NIK yang dipilih
-        var row = rows.find(function(item) {
-          return String(item.nik_nib || '').trim() === String(nik).trim();
+        if (!resSbr.ok) throw new Error('HTTP ' + resSbr.status + ' pada ' + datalistId);
+        var jsonSbr = await resSbr.json();
+        var sbrRows = (jsonSbr && jsonSbr.data) ? jsonSbr.data : [];
+
+        var matchedSbr = sbrRows.filter(function(item) {
+          return stripHtml(item.nik_nib) === nik;
         });
 
-        if (!row) {
+        var proposalRows = [];
+        if (resProposal && resProposal.ok) {
+          var jsonProp = await resProposal.json();
+          proposalRows = (jsonProp && jsonProp.data) ? jsonProp.data : [];
+        }
+        var existingProposals = proposalRows.filter(function(item) {
+          return stripHtml(item.nik_pemohon || item.nik_nib) === nik;
+        });
+
+        if (matchedSbr.length === 0 && existingProposals.length === 0) {
           isSbrBlocked = false;
           $banner
             .css({ 'background': '#fef3c7', 'border': '1px solid #f59e0b', 'color': '#92400e' })
@@ -98,37 +111,47 @@
           return;
         }
 
-        // Ambil nilai dari JSON dl_mst_sbr
-        var nama = row.nama_penerima || '';
-        var blacklist = row.status_blacklist || 'Aktif';
-        var rawBantuan = (row.jumlah_bantuan_diterima !== undefined && row.jumlah_bantuan_diterima !== '') 
-                          ? row.jumlah_bantuan_diterima 
-                          : (row.riwayat_bantuan || '0');
+        // Gabungkan pengecekan seluruh baris SBR yang cocok untuk NIK ini
+        var nama = '';
+        var blacklist = 'Aktif';
+        var isBlacklist = false;
+        var maxBantuan = 0;
+        var teksRiwayat = '';
 
-        var jmlBantuan = Number(rawBantuan);
-        var isPernahTerima = false;
-        var riwayatLabel = 'Belum Pernah';
-
-        if (!isNaN(jmlBantuan)) {
-          if (jmlBantuan > 0) {
-            isPernahTerima = true;
-            riwayatLabel = 'Pernah Menerima (' + jmlBantuan + 'x)';
-          } else {
-            riwayatLabel = 'Belum Pernah';
+        matchedSbr.forEach(function(r) {
+          if (!nama && r.nama_penerima) nama = stripHtml(r.nama_penerima);
+          var bl = stripHtml(r.status_blacklist || 'Aktif');
+          if (bl.toLowerCase() === 'blacklist') {
+            isBlacklist = true;
+            blacklist = bl;
+          } else if (blacklist === 'Aktif' && bl) {
+            blacklist = bl;
           }
-        } else {
-          var teksLama = String(rawBantuan).trim();
-          isPernahTerima = teksLama.toLowerCase().indexOf('pernah menerima') !== -1;
-          riwayatLabel = teksLama || 'Belum Pernah';
-        }
+
+          var rawBantuan = (r.jumlah_bantuan_diterima !== undefined && stripHtml(r.jumlah_bantuan_diterima) !== '')
+                            ? stripHtml(r.jumlah_bantuan_diterima)
+                            : stripHtml(r.riwayat_bantuan || '0');
+
+          var angka = parseFloat(rawBantuan.replace(/[^0-9.]/g, ''));
+          if (!isNaN(angka) && angka > maxBantuan) {
+            maxBantuan = angka;
+          }
+          if (rawBantuan.toLowerCase().indexOf('pernah menerima') !== -1) {
+            teksRiwayat = rawBantuan;
+          }
+        });
+
+        // Hitung total riwayat bantuan (ambil nilai terbesar antara Master SBR & jumlah pengajuan yang sudah masuk)
+        var totalRiwayat = Math.max(maxBantuan, existingProposals.length, matchedSbr.length > 1 ? matchedSbr.length : 0);
+        var isPernahTerima = totalRiwayat > 0 || teksRiwayat !== '';
+        var riwayatLabel = isPernahTerima
+          ? (teksRiwayat || ('Pernah Menerima (' + totalRiwayat + 'x)'))
+          : 'Belum Pernah';
 
         // Isi otomatis field di Form 1A (frm_proposal_intake)
-        $('[name="nama_pemohon"]').val(nama);
-        $('[name="riwayat_bantuan_flag"]').val(riwayatLabel);
-        $('[name="status_blacklist_flag"]').val(blacklist);
-
-        // Cek kondisi Blacklist atau Pernah Menerima (> 0)
-        var isBlacklist = blacklist.toLowerCase() === 'blacklist';
+        $('[name="nama_pemohon"], [name$="_nama_pemohon"]').val(nama);
+        $('[name="riwayat_bantuan_flag"], [name$="_riwayat_bantuan_flag"]').val(riwayatLabel);
+        $('[name="status_blacklist_flag"], [name$="_status_blacklist_flag"]').val(blacklist);
 
         if (isBlacklist || isPernahTerima) {
           isSbrBlocked = true;
@@ -136,12 +159,8 @@
           if (isBlacklist) alasan.push('Status SBR: <strong>BLACKLIST</strong>');
           if (isPernahTerima) alasan.push('Riwayat Bantuan: <strong>' + riwayatLabel + '</strong>');
 
-          // OTOMATIS UBAH STATUS PROSES MENJADI "Gugur SBR"
-          $('[name="status_proses"]').val('Gugur SBR').trigger('change');
+          $('[name="status_proses"], [name$="_status_proses"]').val('Gugur SBR').trigger('change');
 
-          lastBlockMessage = 'Pemohon ' + nama + ' (' + nik + ') terdeteksi Gugur / Duplikasi SBR.';
-
-          // BANNER MERAH PERINGATAN
           $banner
             .css({ 'background': '#fee2e2', 'border': '1px solid #ef4444', 'color': '#991b1b' })
             .html(
@@ -153,12 +172,8 @@
             .fadeIn(150);
         } else {
           isSbrBlocked = false;
-          lastBlockMessage = '';
+          $('[name="status_proses"], [name$="_status_proses"]').val('Submitted').trigger('change');
 
-          // PASTIKAN STATUS PROSES TETAP "Submitted" JIKA BERSIH
-          $('[name="status_proses"]').val('Submitted').trigger('change');
-
-          // BANNER HIJAU BERSIH
           $banner
             .css({ 'background': '#dcfce7', 'border': '1px solid #22c55e', 'color': '#166534' })
             .html(
@@ -179,12 +194,10 @@
 
     $btn.on('click', cekSbrInstan);
 
-    // Otomatis jalankan cek saat dropdown nik_pemohon berubah
-    $(document).on('change', '[name="' + nikFieldId + '"]', function() {
+    $(document).on('change', '[name="' + nikFieldId + '"], [name$="_' + nikFieldId + '"]', function() {
       cekSbrInstan();
     });
 
-    // Cegat submit form jika terdeteksi Gugur SBR / Duplikasi
     $wrapBtn.closest('form').on('submit', function(e) {
       if (isSbrBlocked) {
         e.preventDefault();
@@ -195,8 +208,7 @@
       }
     });
 
-    // 2. Blokir huruf/simbol real-time pada Nominal Pengajuan (tetap izinkan angka & titik ribuan)
-    $('[name="nominal_pengajuan"]').on('input', function() {
+    $('[name="nominal_pengajuan"], [name$="_nominal_pengajuan"]').on('input', function() {
       var cleanVal = $(this).val().replace(/[^0-9.]/g, '');
       $(this).val(cleanVal);
     });
