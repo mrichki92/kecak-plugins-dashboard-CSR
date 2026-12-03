@@ -1,0 +1,42 @@
+[
+  {
+    "title": "@@dashboardCsr.title@@",
+    "properties": [
+      {
+        "name": "id",
+        "label": "Id",
+        "type": "hidden"
+      },
+      {
+        "name": "customId",
+        "label": "Custom ID",
+        "type": "textfield",
+        "regex_validation": "^[a-zA-Z0-9_]+$"
+      },
+      {
+        "name": "label",
+        "label": "Label",
+        "type": "textfield",
+        "value": "Dashboard CSR",
+        "required": "true"
+      },
+      {
+        "name": "formId",
+        "label": "@@dashboardCsr.form@@",
+        "description": "@@dashboardCsr.form.description@@",
+        "type": "selectbox",
+        "required": "true",
+        "options_ajax": "[CONTEXT_PATH]/web/json/console/app[APP_PATH]/forms/options"
+      },
+      {
+        "name": "geolocationField",
+        "label": "@@dashboardCsr.geolocationField@@",
+        "description": "@@dashboardCsr.field.description@@",
+        "type": "selectbox",
+        "required": "true",
+        "options_ajax": "[CONTEXT_PATH]/web/json/app[APP_PATH]/plugin/%s/service?action=getGeolocationFields",
+        "options_ajax_on_change": "formId"
+      }
+    ]
+  }
+]

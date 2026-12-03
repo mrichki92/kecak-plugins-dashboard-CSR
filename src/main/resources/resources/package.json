@@ -1,0 +1,9 @@
+{
+  "name": "kecak-plugins-dashboard-csr",
+  "version": "1.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "dependencies": {
+    "leaflet": "1.9.4"
+  }
+}

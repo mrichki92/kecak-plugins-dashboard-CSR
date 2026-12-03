@@ -1,0 +1,33 @@
+[
+  {
+    "title": "Konfigurasi SBR Checker",
+    "properties": [
+      {
+        "name": "id",
+        "label": "ID Field",
+        "type": "textfield",
+        "value": "plg_sbr_checker",
+        "required": "true"
+      },
+      {
+        "name": "label",
+        "label": "Label",
+        "type": "textfield",
+        "value": "Validasi SBR"
+      },
+      {
+        "name": "nikFieldId",
+        "label": "Field ID Input NIK",
+        "type": "textfield",
+        "value": "nik",
+        "description": "ID field teks tempat user menginput NIK pada form."
+      },
+      {
+        "name": "datalistId",
+        "label": "ID Datalist Master SBR",
+        "type": "textfield",
+        "value": "dl_mst_sbr"
+      }
+    ]
+  }
+]
